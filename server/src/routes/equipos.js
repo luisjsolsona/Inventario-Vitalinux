@@ -148,7 +148,14 @@ router.post('/import', authMiddleware, (req, res) => {
 router.get('/', authMiddleware, (req, res) => {
   const equipos = getDB().prepare(`
     SELECT e.*,
-      (SELECT MAX(fecha) FROM historial WHERE cid = e.cid) as last_change_at
+      (SELECT MAX(fecha) FROM historial WHERE cid = e.cid) as last_change_at,
+      -- Campos modificados en la última pasada del agente (mismo criterio que
+      -- la ficha: entradas a menos de 60 s de la más reciente). Solo en REVISAR.
+      CASE WHEN e.estado = 'REVISAR' THEN (
+        SELECT GROUP_CONCAT(DISTINCT h.campo) FROM historial h
+        WHERE h.cid = e.cid
+          AND h.fecha >= datetime((SELECT MAX(fecha) FROM historial WHERE cid = e.cid), '-60 seconds')
+      ) END as changed_fields
     FROM equipos e ORDER BY e.updated_at DESC
   `).all();
   res.json(equipos);

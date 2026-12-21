@@ -184,6 +184,7 @@
     /* ── Cambios en listado ── */
     .row-changed td { background: rgba(180,83,9,0.04); }
     .row-changed:hover td { background: rgba(180,83,9,0.09) !important; cursor: pointer; }
+    .val-changed, .val-changed * { color: var(--danger) !important; font-weight: 700 !important; }
     .change-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-right: 5px; vertical-align: middle; margin-bottom: 1px; flex-shrink: 0; }
 
     /* ── Config form ── */
@@ -649,7 +650,10 @@ function render() {
   }
   tbody.innerHTML = data.map(e => {
     const hasChange = e.estado === 'REVISAR';
-    const dot = hasChange ? '<span class="change-dot" title="Hardware modificado — pendiente de revisión"></span>' : '';
+    // Campos cambiados en la última pasada → valor en rojo y negrita
+    const chg = new Set((e.changed_fields || '').split(',').filter(Boolean));
+    const rc = campo => chg.has(campo) ? ' class="val-changed"' : '';
+    const dot = hasChange ? `<span class="change-dot" title="Hardware modificado — pendiente de revisión${chg.size ? ': ' + [...chg].join(', ') : ''}"></span>` : '';
     return `
     <tr class="${hasChange ? 'row-changed' : ''}" onclick="openDetail('${e.cid}')">
       <td class="cb-cell" onclick="event.stopPropagation()">
@@ -657,16 +661,16 @@ function render() {
       </td>
       <td><span class="tag-cid">${e.cid}</span></td>
       <td><span class="pill pill-${(e.estado||'').toLowerCase()}">${e.estado || 'N/A'}</span></td>
-      <td><span class="tag-name">${dot}${e.name || 'N/A'}</span></td>
+      <td${rc('name')}><span class="tag-name">${dot}${e.name || 'N/A'}</span></td>
       <td title="${e.ubicacion||''}">${e.ubicacion ? `<span class="pill pill-ubic">${shortUbic(e.ubicacion)}</span>` : '—'}</td>
-      <td>${e.ip || '—'}</td>
-      <td style="max-width:180px" title="${e.cpu || ''}">${e.cpu || '—'}</td>
-      <td>${e.memoria_mb ? Number(e.memoria_mb).toLocaleString() : '—'}</td>
-      <td>${e.disco_gb ? fmtBytes(e.disco_gb) : '—'}</td>
-      <td><span class="pill pill-${(e.tipo_disco||'').toLowerCase()}">${e.tipo_disco || '—'}</span></td>
-      <td>${e.version || '—'}</td>
+      <td${rc('ip')}>${e.ip || '—'}</td>
+      <td${rc('cpu')} style="max-width:180px" title="${e.cpu || ''}">${e.cpu || '—'}</td>
+      <td${rc('memoria_mb')}>${e.memoria_mb ? Number(e.memoria_mb).toLocaleString() : '—'}</td>
+      <td${rc('disco_gb')}>${e.disco_gb ? fmtBytes(e.disco_gb) : '—'}</td>
+      <td${rc('tipo_disco')}><span class="pill pill-${(e.tipo_disco||'').toLowerCase()}">${e.tipo_disco || '—'}</span></td>
+      <td${rc('version')}>${e.version || '—'}</td>
       <td style="font-size:12px;${esSinReportar(e) ? 'color:var(--danger);font-weight:600' : 'color:var(--text2)'}"${esSinReportar(e) ? ` title="Sin reportar desde hace más de ${sinReportarDias} días"` : ''}>${fmtDate(e.updated_at)}</td>
-      <td class="mac">${e.mac_ethernet || '—'}</td>
+      <td class="mac${chg.has('mac_ethernet') ? ' val-changed' : ''}">${e.mac_ethernet || '—'}</td>
       <td><button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();openDetail('${e.cid}')">Ver →</button></td>
     </tr>`;
   }).join('');
