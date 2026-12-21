@@ -2,7 +2,7 @@ const express = require('express');
 const { getDB } = require('../db');
 const { apiTokenMiddleware } = require('../middleware/auth');
 const { sendChangeNotification } = require('../utils/mailer');
-const { cleanText, isSafeId } = require('../utils/sanitize');
+const { cleanText, isSafeId, normSerial } = require('../utils/sanitize');
 
 const router = express.Router();
 
@@ -31,8 +31,8 @@ router.post('/inventario', apiTokenMiddleware, (req, res) => {
   }
   // Normalizar CPU: eliminar separador @ de frecuencia y colapsar espacios
   if (d.cpu) d.cpu = d.cpu.replace(/ @ /g, ' ').replace(/\s+/g, ' ').trim();
-  // Normalizar serial: eliminar formato DMI path (/SERIAL/ruta/) → SERIAL
-  if (d.serial) d.serial = d.serial.replace(/^\/+/, '').replace(/\/.*$/, '').trim();
+  // Normalizar serial: placeholders → "N/A"; formato DMI path (/SERIAL/ruta/) → SERIAL
+  d.serial = normSerial(d.serial);
 
   const db = getDB();
   const existing = db.prepare('SELECT * FROM equipos WHERE cid = ?').get(d.cid);
@@ -61,7 +61,7 @@ router.post('/inventario', apiTokenMiddleware, (req, res) => {
       let vNew = String(d[campo] ?? '');
       // Normalizar para comparación (evita falsos positivos por formato)
       if (campo === 'cpu')     { const nc = s => s.replace(/ @ /g, ' ').replace(/\s+/g, ' ').trim(); vAnt = nc(vAnt); vNew = nc(vNew); }
-      if (campo === 'serial')  { vAnt = vAnt.replace(/^\/+/, '').replace(/\/.*$/, '').trim(); }
+      if (campo === 'serial')  { vAnt = normSerial(vAnt); if (vAnt === vNew) continue; }
       if (campo === 'disco_gb') {
         const na = parseFloat(vAnt), nn = parseFloat(vNew);
         if (!isNaN(na) && !isNaN(nn) && na === nn) continue;
@@ -77,7 +77,9 @@ router.post('/inventario', apiTokenMiddleware, (req, res) => {
         // secure_boot: no marcar REVISAR si el cambio es desde/hacia 'unknown' (problema de detección)
         const esHW = HW_FIELDS.includes(campo);
         const sbFalsoPositivo = campo === 'secure_boot' && (vAnt === 'unknown' || vNew === 'unknown');
-        if (esHW && !sbFalsoPositivo) hwChanged = true;
+        // serial: tampoco si un lado es "N/A" (el firmware no da un número fiable)
+        const snFalsoPositivo = campo === 'serial' && (vAnt === 'N/A' || vNew === 'N/A');
+        if (esHW && !sbFalsoPositivo && !snFalsoPositivo) hwChanged = true;
       }
     }
     // Estado: REVISAR si cambió HW en esta pasada; si no hay cambios HW, siempre OK

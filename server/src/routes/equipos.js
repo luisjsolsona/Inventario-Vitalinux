@@ -1,7 +1,7 @@
 const express = require('express');
 const { getDB } = require('../db');
 const { authMiddleware } = require('../middleware/auth');
-const { cleanText, isSafeId } = require('../utils/sanitize');
+const { cleanText, isSafeId, normSerial } = require('../utils/sanitize');
 
 const router = express.Router();
 
@@ -103,6 +103,9 @@ router.post('/import', authMiddleware, (req, res) => {
     // disco_gb puede venir con puntos de miles (ej: 480.103.981.056) → eliminar puntos
     if (row.disco_gb && /^\d+(\.\d{3})+$/.test(row.disco_gb))
       row.disco_gb = row.disco_gb.replace(/\./g, '');
+
+    // serial: placeholders y "N" → "N/A"
+    if (row.serial !== undefined) row.serial = normSerial(row.serial);
 
     try {
       const existing = db.prepare('SELECT * FROM equipos WHERE cid = ?').get(row.cid);

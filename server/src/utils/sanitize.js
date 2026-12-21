@@ -13,4 +13,16 @@ const cleanText = (v, max = 512) =>
 const SAFE_ID = /^[A-Za-z0-9._:@-]+$/;
 const isSafeId = v => typeof v === 'string' && SAFE_ID.test(v);
 
-module.exports = { cleanText, isSafeId, UNSAFE };
+// ── Número de serie ───────────────────────────────────────────
+// El agente envía "N/A" cuando todos los campos DMI son placeholder. Antes se
+// quitaba todo lo que iba tras "/" (formato DMI /SERIAL/ruta/) y "N/A" quedaba
+// como "N". Aquí se reconocen primero los placeholders y se unifican en "N/A".
+const SERIAL_PLACEHOLDER = /^(|n|n\/a|none|unknown|not specified|default string|to be filled by o\.e\.m\.|system serial number|base ?board serial number|chassis serial number|0+|123456789|1234567890)$/i;
+const normSerial = v => {
+  let s = String(v ?? '').trim();
+  if (SERIAL_PLACEHOLDER.test(s)) return 'N/A';
+  s = s.replace(/^\/+/, '').replace(/\/.*$/, '').trim();
+  return SERIAL_PLACEHOLDER.test(s) ? 'N/A' : s;
+};
+
+module.exports = { cleanText, isSafeId, normSerial, UNSAFE };

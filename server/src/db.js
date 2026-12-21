@@ -81,6 +81,7 @@ function initDB() {
 
   // Saneado único de datos ya almacenados (ver utils/sanitize.js)
   sanitizeStored(db);
+  normalizeSerials(db);
 
   // Seed ubicaciones iniciales
   const UBICACIONES_INICIALES = [
@@ -151,6 +152,20 @@ function sanitizeStored(db) {
     }
   })();
   if (n) console.log(`[DB] Saneadas ${n} filas con caracteres no permitidos`);
+}
+
+// Unifica en "N/A" los serial guardados como placeholder o como "N" (bug
+// anterior: "N/A" se truncaba en la "/"). Idempotente.
+function normalizeSerials(db) {
+  const { normSerial } = require('./utils/sanitize');
+  let n = 0;
+  db.transaction(() => {
+    for (const row of db.prepare('SELECT id, serial FROM equipos').all()) {
+      const v = normSerial(row.serial);
+      if (v !== row.serial) { db.prepare('UPDATE equipos SET serial=? WHERE id=?').run(v, row.id); n++; }
+    }
+  })();
+  if (n) console.log(`[DB] Normalizados ${n} números de serie placeholder → N/A`);
 }
 
 module.exports = { getDB, initDB };

@@ -766,8 +766,9 @@ function sortBy(field) {
 
 // ── Formatters ────────────────────────────────────────────────
 function fmtBytes(b) {
-  const n = Number(b);
+  let n = Number(b);
   if (!n) return '—';
+  if (n < 1e6) n *= 1e9; // disco_gb llega en GB desde el agente (antes en bytes)
   if (n > 1e12) return (n/1e12).toFixed(1) + ' TB';
   if (n > 1e9) return (n/1e9).toFixed(0) + ' GB';
   return n + ' B';

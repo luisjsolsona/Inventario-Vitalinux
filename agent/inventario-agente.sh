@@ -61,14 +61,34 @@ is_placeholder() {
   esac
 }
 
+# ── Interfaz cableada física (no USB) ─────────────────────────
+# Un adaptador USB (WiFi o Ethernet) pasa de un equipo a otro: si su MAC se
+# usa como identidad, el inventario "mueve" el equipo con el adaptador.
+# Devuelve la primera interfaz con dispositivo físico, no inalámbrica y no
+# conectada por USB; si no hay ninguna, la de la ruta por defecto.
+iface_principal() {
+  local i dev
+  for i in $(ls /sys/class/net 2>/dev/null | sort); do
+    [[ "$i" == "lo" ]] && continue
+    [[ -e "/sys/class/net/$i/device" ]] || continue      # virtual (docker, veth, bridge…)
+    [[ -d "/sys/class/net/$i/wireless" ]] && continue     # WiFi
+    dev=$(readlink -f "/sys/class/net/$i/device" 2>/dev/null)
+    [[ "$dev" == */usb* ]] && continue                    # adaptador USB
+    echo "$i"; return 0
+  done
+  ip route get 1.1.1.1 2>/dev/null | grep -oP 'dev \K\S+' | head -1
+}
+
 # ── 1. CID ────────────────────────────────────────────────────
 CID=""
 if command -v migasfree-cid &>/dev/null; then
-  CID=$(migasfree-cid 2>/dev/null || true)
+  CID=$(migasfree-cid 2>/dev/null | trim || true)
+  # Un CID de migasfree es numérico; cualquier otra cosa es un mensaje de error
+  [[ "$CID" =~ ^[0-9]+$ ]] || CID=""
 fi
 if [[ -z "$CID" ]]; then
-  # Fallback: usar MAC de la interfaz de salida principal
-  _iface=$(ip route get 1.1.1.1 2>/dev/null | grep -oP 'dev \K\S+' | head -1)
+  # Fallback: MAC de la interfaz cableada física (nunca la de un adaptador USB)
+  _iface=$(iface_principal)
   if [[ -n "$_iface" && -f "/sys/class/net/${_iface}/address" ]]; then
     CID="mac-$(cat "/sys/class/net/${_iface}/address" 2>/dev/null | tr -d ':' | tr '[:upper:]' '[:lower:]')"
   fi
@@ -136,6 +156,12 @@ if command -v migasfree-tags &>/dev/null; then
     _tags_raw=$(migasfree-tags -g 2>/dev/null || true)
     if echo "$_tags_raw" | grep -qi 'instancia'; then
       sleep 5; _etq_wait=$((_etq_wait + 5)); continue
+    fi
+    # Mensaje de error del cliente/servidor migasfree (p. ej. "Código de error
+    # HTTP: 400"): no son etiquetas. Se deja N/A y el servidor conserva las que tenía.
+    if echo "$_tags_raw" | grep -qiE 'error|c[oó]digo'; then
+      log "migasfree-tags devolvió un error; etiquetas = N/A"
+      break
     fi
     if [[ -z "$_tags_raw" && $_etq_empty -lt 3 ]]; then
       _etq_empty=$((_etq_empty + 1))
@@ -218,7 +244,7 @@ IP=$(ip route get 1.1.1.1 2>/dev/null | grep -oP 'src \K\S+' | head -1 \
   || echo "N/A")
 
 # ── 16. MACs ─────────────────────────────────────────────────
-_main_iface=$(ip route get 1.1.1.1 2>/dev/null | grep -oP 'dev \K\S+' | head -1 || true)
+_main_iface=$(iface_principal || true)
 MAC_ETHERNET=$(cat /sys/class/net/${_main_iface}/address 2>/dev/null | tr -d ':' | tr '[:lower:]' '[:upper:]' || true)
 [[ -z "$MAC_ETHERNET" ]] && MAC_ETHERNET="N/A"
 
